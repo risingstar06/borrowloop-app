@@ -213,32 +213,27 @@ function getWish(db, id) {
 }
 
 /* ---------- dummy/test data purge ----------
-   Permanently removes the old seed/demo records (seed users 1..6 with
-   23140xx emails, seed items 7..21, and any leftover test entries) from
-   any DB copy — cloud or local — so they never reappear on reload. */
-const DUMMY_USER_IDS = new Set([1, 2, 3, 4, 5, 6]);
-const DUMMY_ITEM_IDS = new Set([7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21]);
-const DUMMY_TEST_ITEM_NAMES = ["kertas", "phone", "camera digital", "headphone fpbu"];
+   Removes ONLY the original seed/demo records, identified by their seed
+   fingerprint (23140xx matrix emails and the shared "Password1!" password),
+   plus any items owned by those seed users. Never matches by record ID —
+   IDs restart after a database cleanup, so new real records can reuse old
+   seed ID ranges. Any DB copy — cloud or local — is cleaned on load so
+   seed data never reappears on reload. */
 const SEED_EMAIL_RE = /^23140\d\d@raudah\.usim\.edu\.my$/i;
+const SEED_PASSWORD = "Password1!";
 
 function isDummyUser(u) {
   if (!u) return false;
-  return DUMMY_USER_IDS.has(u.id) || SEED_EMAIL_RE.test(u.email || "") || u.password === "Password1!";
-}
-
-function isDummyItem(i) {
-  if (!i) return false;
-  const name = (i.name || "").trim().toLowerCase();
-  return DUMMY_ITEM_IDS.has(i.id) ||
-    (i.lenderId != null && DUMMY_USER_IDS.has(i.lenderId)) ||
-    DUMMY_TEST_ITEM_NAMES.includes(name);
+  return SEED_EMAIL_RE.test(u.email || "") || u.password === SEED_PASSWORD;
 }
 
 function purgeDummyData(db) {
   if (!db || typeof db !== "object") return db;
   const dummyUserIds = new Set((db.users || []).filter(isDummyUser).map((u) => u.id));
-  const dummyItemIds = new Set((db.items || []).filter(isDummyItem).map((i) => i.id));
-  if (!dummyUserIds.size && !dummyItemIds.size) return db;
+  if (!dummyUserIds.size) return db;
+  const dummyItemIds = new Set(
+    (db.items || []).filter((i) => i && i.lenderId != null && dummyUserIds.has(i.lenderId)).map((i) => i.id)
+  );
   db.users = (db.users || []).filter((u) => !dummyUserIds.has(u.id));
   db.items = (db.items || []).filter((i) => !dummyItemIds.has(i.id));
   db.requests = (db.requests || []).filter(
